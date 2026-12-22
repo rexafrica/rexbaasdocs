@@ -45,6 +45,12 @@ tags:
     description: |
       The core product — dedicated bank account numbers you issue to your
       own end users, with full transfer and transaction capabilities.
+  - name: Collection Accounts
+    description: |
+      Inward-only collection accounts whose received funds settle into your Master account.
+      Requires the Collection Accounts service to be enabled for your partner.
+  - name: Master Account
+    description: Read your Master account balance and transaction statement.
   - name: Webhooks
     description: Configure where and how Rex notifies your system of events in real time.
   - name: Partner Settings
@@ -744,8 +750,10 @@ paths:
               properties:
                 first_name: { type: string, maxLength: 100 }
                 last_name: { type: string, maxLength: 100 }
+                account_name: { type: string, maxLength: 100, nullable: true, description: "Optional display/account name. Names take letters, numbers and spaces only (60 or fewer shows in full on most bank apps)." }
                 email: { type: string, format: email, nullable: true }
                 phone: { type: string, nullable: true }
+                address: { type: string, nullable: true }
                 custom:
                   type: boolean
                   nullable: true
@@ -754,7 +762,7 @@ paths:
                     Optional. `true` mints the account number from the
                     partner's company account-number range; `false` or
                     omitted uses the normal BaaS account sequence.
-            example: { first_name: Micheal, last_name: Fadiya, email: "fadiaymicheal@example.com", phone: "07063799801", custom: false }
+            example: { first_name: Micheal, last_name: Fadiya, account_name: "Micheal Fadiya Fabrics", email: "fadiaymicheal@example.com", phone: "07063799801", address: "12 Marina, Lagos", custom: false }
       responses:
         "200":
           description: OK
@@ -810,6 +818,79 @@ paths:
         "200": { description: Updated }
         "404": { description: "`ACCOUNT_NOT_FOUND`" }
 
+  /services/virtual-account/{accountNo}/update-name:
+    post:
+      tags: [Virtual Accounts]
+      summary: Update a virtual account name
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_name]
+              properties:
+                account_name: { type: string, maxLength: 100 }
+            example: { account_name: "Fadiya Fabrics Ltd" }
+      responses:
+        "200": { description: Updated }
+        "404": { description: "`ACCOUNT_NOT_FOUND`" }
+
+  /services/virtual-account/{accountNo}/close:
+    post:
+      tags: [Virtual Accounts]
+      summary: Close a virtual account
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Closed }
+        "404": { description: "`ACCOUNT_NOT_FOUND`" }
+
+  /services/virtual-account/{accountNo}/kyc:
+    get:
+      tags: [Virtual Accounts]
+      summary: Get virtual account KYC/tier status
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "404": { description: "`ACCOUNT_NOT_FOUND`" }
+    post:
+      tags: [Virtual Accounts]
+      summary: Submit virtual account KYC
+      description: Submit BVN/NIN/address and/or ID documents for tier upgrade. Multipart form when uploading files.
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                bvn: { type: string, description: "11 digits" }
+                nin: { type: string, description: "11 digits" }
+                address: { type: string }
+                valid_id: { type: string, format: binary, description: "JPG or PNG" }
+                utility_bill: { type: string, format: binary, description: "JPG or PNG" }
+      responses:
+        "200": { description: Saved }
+        "404": { description: "`ACCOUNT_NOT_FOUND`" }
+
   /services/virtual-account/{accountNo}/wallet-balance:
     get:
       tags: [Virtual Accounts]
@@ -823,30 +904,32 @@ paths:
         "200": { description: OK }
         "404": { description: "`ACCOUNT_NOT_FOUND`" }
 
-  /services/virtual-account/{accountNo}/name-enquiry:
-    get:
+  /services/virtual-account/name-enquiry:
+    post:
       tags: [Virtual Accounts]
       summary: Resolve an account name
       description: |
-        Resolves any Rex-issued account (virtual account or your own
-        business Master account). Resolving an account at another bank via
-        `bankCode` is not yet supported.
-      parameters:
-        - name: accountNo
-          in: path
-          required: true
-          schema: { type: string }
-        - name: bankCode
-          in: query
-          schema: { type: string }
-          description: Not yet supported — returns `422 EXTERNAL_LOOKUP_NOT_SUPPORTED` if set.
+        Resolves a Rex-issued account (virtual account or your own business Master account).
+        Resolving an account at another bank via `bankCode` is not yet supported.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountNumber]
+              properties:
+                accountNumber: { type: string }
+                bankCode: { type: string, nullable: true, description: "Not yet supported for external banks; returns `422 EXTERNAL_LOOKUP_NOT_SUPPORTED` if set." }
+            example: { accountNumber: "2209123160", bankCode: "000015" }
       responses:
         "200":
           description: OK
           content:
             application/json:
-              example: { status: success, message: Success, data: { account_number: "9971234567", account_name: "REX/Jane Doe", bank_name: "Rex MFBank" } }
+              example: { status: success, message: Success, data: { account_number: "9971234567", account_name: "REX/Jane Doe", bank_name: "Rex MFBank", reference: "enq_123" } }
         "404": { description: "`ACCOUNT_NOT_FOUND`" }
+        "422": { description: "`EXTERNAL_LOOKUP_NOT_SUPPORTED`" }
 
   /services/virtual-account/internal-transfer:
     post:
@@ -891,19 +974,25 @@ paths:
     post:
       tags: [Virtual Accounts]
       summary: Transfer to another bank
-      description: Sends funds out to an account at another financial institution over the NIP switch.
+      description: |
+        Sends funds out to an account at another financial institution over the NIP switch.
+
+        **Deprecation:** `beneficiaryName`, `beneficiaryAccountNo`, and `beneficiaryBankCode` are deprecated and will become unsupported on **10 January 2027**.
+        Call **POST /services/virtual-account/name-enquiry** first and pass the returned `data.reference` as `recipient_code`.
+        Until the cutoff, legacy beneficiary fields still work.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [sourceAccountNo, beneficiaryAccountNo, beneficiaryBankCode, beneficiaryName, amount, narration, reference]
+              required: [sourceAccountNo, amount, narration, reference]
               properties:
                 sourceAccountNo: { type: string }
-                beneficiaryAccountNo: { type: string }
-                beneficiaryBankCode: { type: string, maxLength: 10 }
-                beneficiaryName: { type: string, maxLength: 100 }
+                recipient_code: { type: string, description: "Preferred. The `data.reference` returned by name-enquiry. Required after 10 January 2027." }
+                beneficiaryAccountNo: { type: string, deprecated: true, description: "Deprecated. Use `recipient_code`." }
+                beneficiaryBankCode: { type: string, maxLength: 10, deprecated: true, description: "Deprecated. Use `recipient_code`." }
+                beneficiaryName: { type: string, maxLength: 100, deprecated: true, description: "Deprecated. Use `recipient_code`." }
                 amount: { type: number, format: float, minimum: 0.01 }
                 narration: { type: string, maxLength: 100 }
                 reference: { type: string, maxLength: 191, description: "Use the format `Ref-<timestamp>-<8 random characters>` (e.g. `Ref-1758751300-M7RN4C2Z`)." }
@@ -911,6 +1000,13 @@ paths:
                 charge: { type: number, nullable: true }
                 stampDuty: { type: number, nullable: true }
                 channel: { type: string, nullable: true }
+            examples:
+              recommended:
+                summary: Recommended (name-enquiry reference)
+                value: { sourceAccountNo: "9973956514", recipient_code: "enq_123", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL" }
+              legacy:
+                summary: Legacy (deprecated until 2027-01-10)
+                value: { sourceAccountNo: "9973956514", beneficiaryAccountNo: "2209123160", beneficiaryBankCode: "000015", beneficiaryName: "Muritala Toheeb Opeyemi", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL", recipient_code: "" }
       responses:
         "200":
           description: OK
@@ -1003,6 +1099,192 @@ paths:
         "200": { description: Simulated credit posted }
         "403": { description: "`NOT_AVAILABLE_IN_ENVIRONMENT`" }
         "404": { description: "`ACCOUNT_NOT_FOUND`" }
+
+  /services/master:
+    get:
+      tags: [Master Account]
+      summary: Get master account
+      description: Returns the partner Master account for the authenticated API key environment, including read-only lien details when present.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              example:
+                status: success
+                message: Success
+                data:
+                  account_number: "0123456789"
+                  account_name: "Acme Ltd - Master"
+                  available_balance: "250000.00"
+                  bank_name: "Rex MFBank"
+                  lien: { scope: "debit", authority: "Court order", authority_reference: "REF-123", reason: null, placed_at: "2026-12-20T10:00:00+00:00" }
+        "409": { description: "`MASTER_NOT_PROVISIONED`" }
+
+  /services/master/transactions:
+    get:
+      tags: [Master Account]
+      summary: List master account transactions
+      parameters:
+        - name: direction
+          in: query
+          schema: { type: string, enum: [credit, debit] }
+        - name: reference
+          in: query
+          schema: { type: string }
+        - name: start_date
+          in: query
+          schema: { type: string, format: date }
+        - name: end_date
+          in: query
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200": { description: Paginated transaction list }
+        "409": { description: "`MASTER_NOT_PROVISIONED`" }
+
+  /services/collection-account/create:
+    post:
+      tags: [Collection Accounts]
+      summary: Create a collection account
+      description: Creates an inward-only collection account. Received funds settle into the partner Master account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_name]
+              properties:
+                account_name: { type: string, maxLength: 100 }
+                external_reference: { type: string, maxLength: 100, nullable: true }
+      responses:
+        "200": { description: Created }
+
+  /services/collection-account:
+    get:
+      tags: [Collection Accounts]
+      summary: List collection accounts
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200": { description: OK }
+
+  /services/collection-account/transactions:
+    get:
+      tags: [Collection Accounts]
+      summary: List collection account transactions
+      parameters:
+        - name: account_number
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200": { description: OK }
+
+  /services/collection-account/transactions/status:
+    get:
+      tags: [Collection Accounts]
+      summary: Get collection transaction status
+      parameters:
+        - name: reference
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "404": { description: "`TRANSACTION_NOT_FOUND`" }
+
+  /services/collection-account/{accountNo}/info:
+    get:
+      tags: [Collection Accounts]
+      summary: Get a collection account
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "404": { description: "`ACCOUNT_NOT_FOUND`" }
+
+  /services/collection-account/{accountNo}/update-status:
+    post:
+      tags: [Collection Accounts]
+      summary: Activate or deactivate a collection account
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, inactive] }
+      responses:
+        "200": { description: Updated }
+
+  /services/collection-account/{accountNo}/update-name:
+    post:
+      tags: [Collection Accounts]
+      summary: Update a collection account name
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_name]
+              properties:
+                account_name: { type: string, maxLength: 100 }
+      responses:
+        "200": { description: Updated }
+
+  /services/collection-account/{accountNo}/close:
+    post:
+      tags: [Collection Accounts]
+      summary: Close a collection account
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Closed }
+
+  /services/collection-account/{accountNo}/wallet-balance:
+    get:
+      tags: [Collection Accounts]
+      summary: Get collection account balance
+      parameters:
+        - name: accountNo
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
 
   /services:
     get:
