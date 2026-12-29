@@ -23,25 +23,44 @@ the signing secret you received from
 
 ## Verify it
 
+Each sample rejects a bad signature, then a stale event, then skips an event
+it has already processed. A valid signature alone does not tell you an event
+is new.
+
 <CodeGroup>
 
 ```js Node.js
 const crypto = require('crypto');
 
+const MAX_AGE_MS = 5 * 60 * 1000;
+
 function isValidBaasSignature(rawBody, signatureHeader, secret) {
-  const expected = 'sha256=' + crypto
+  if (typeof signatureHeader !== 'string') return false;
+
+  const expected = Buffer.from('sha256=' + crypto
     .createHmac('sha256', secret)
     .update(rawBody) // the raw request body string/Buffer, not JSON.parse()'d
-    .digest('hex');
+    .digest('hex'));
+  const received = Buffer.from(signatureHeader);
 
-  return crypto.timingSafeEqual(
-    Buffer.from(expected),
-    Buffer.from(signatureHeader)
-  );
+  // timingSafeEqual throws if the lengths differ, so check that first
+  return expected.length === received.length
+    && crypto.timingSafeEqual(expected, received);
+}
+
+function isFresh(event) {
+  // An invalid date gives NaN, which fails this comparison
+  return Math.abs(Date.now() - Date.parse(event.timestamp)) <= MAX_AGE_MS;
+}
+
+// The same for every retry of one event. `timestamp` is left out because
+// it changes on each attempt.
+function eventKey({ timestamp, ...rest }) {
+  return crypto.createHash('sha256').update(JSON.stringify(rest)).digest('hex');
 }
 
 // Express example — express.raw() gives you the unparsed body
-app.post('/webhooks/rex', express.raw({ type: 'application/json' }), (req, res) => {
+app.post('/webhooks/rex', express.raw({ type: 'application/json' }), async (req, res) => {
   const signature = req.header('X-Baas-Signature');
 
   if (!isValidBaasSignature(req.body, signature, process.env.REX_WEBHOOK_SECRET)) {
@@ -49,17 +68,56 @@ app.post('/webhooks/rex', express.raw({ type: 'application/json' }), (req, res) 
   }
 
   const event = JSON.parse(req.body);
-  // ... handle event.event / event.data
+  if (!isFresh(event)) {
+    return res.status(400).send('Stale event');
+  }
+
+  try {
+    // Knex example. webhook_events.event_key must have a UNIQUE constraint.
+    await db.transaction(async (trx) => {
+      const inserted = await trx('webhook_events')
+        .insert({ event_key: eventKey(event) })
+        .onConflict('event_key').ignore()
+        .returning('event_key');
+      if (inserted.length === 0) return; // already processed
+
+      await handleEvent(event, trx); // credit the customer in this transaction
+    });
+  } catch (err) {
+    console.error('Rex webhook failed', event.event, event.reference, err);
+    return res.sendStatus(500);
+  }
+
   res.sendStatus(200);
 });
 ```
 
 ```php PHP
-function isValidBaasSignature(string $rawBody, string $signatureHeader, string $secret): bool
+function isValidBaasSignature(string $rawBody, ?string $signatureHeader, string $secret): bool
 {
+    if ($signatureHeader === null) {
+        return false;
+    }
+
     $expected = 'sha256=' . hash_hmac('sha256', $rawBody, $secret);
 
     return hash_equals($expected, $signatureHeader);
+}
+
+function isFresh(array $event, int $maxAgeSeconds = 300): bool
+{
+    $sentAt = strtotime($event['timestamp'] ?? '');
+
+    return $sentAt !== false && abs(time() - $sentAt) <= $maxAgeSeconds;
+}
+
+// The same for every retry of one event. `timestamp` is left out because
+// it changes on each attempt.
+function eventKey(array $event): string
+{
+    unset($event['timestamp']);
+
+    return hash('sha256', json_encode($event));
 }
 
 // Laravel example
@@ -71,6 +129,24 @@ if (! isValidBaasSignature($rawBody, $signature, config('services.rex.webhook_se
 }
 
 $event = json_decode($rawBody, true);
+
+if (! isFresh($event)) {
+    abort(400, 'Stale event');
+}
+
+// webhook_events.event_key must have a UNIQUE constraint.
+DB::transaction(function () use ($event) {
+    $inserted = DB::table('webhook_events')->insertOrIgnore([
+        'event_key' => eventKey($event),
+    ]);
+    if ($inserted === 0) {
+        return; // already processed
+    }
+
+    handleEvent($event); // credit the customer in this transaction
+});
+
+return response()->noContent();
 ```
 
 </CodeGroup>
@@ -83,10 +159,15 @@ byte-by-byte via response-timing differences.
 
 1. Check `event` (`X-Baas-Event` header, or the `event` field in the body)
    against the events you actually handle — see [Webhook Events](/webhooks/events).
-2. Respond `2xx` quickly (Rex doesn't wait long) — do slow work
-   (database writes, side effects) after responding, or in a background job.
-3. Treat delivery as **at-most-once** — see
-   [Retries](/webhooks/overview#retries). If you need a stronger guarantee,
-   reconcile periodically against
+2. Expect duplicates. With [retries](/webhooks/overview#retries) turned on,
+   the same event can arrive more than once — for example, when your server
+   processes it but responds too late. Record each event and apply its
+   effects in the same database transaction, as the samples do.
+3. Don't deduplicate on `reference` alone. One transaction can send more than
+   one event as its `status` changes.
+4. Respond within 15 seconds, or the delivery counts as failed. Move slow
+   work, such as emails or calls to other services, to a background job.
+5. Expect gaps too. An event can be lost if your server is unreachable or
+   returns an error, so reconcile periodically against
    [List Transactions](/api-reference/virtual-accounts/list-transactions)
    rather than relying on webhooks alone.

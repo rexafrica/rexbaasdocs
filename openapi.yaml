@@ -762,7 +762,7 @@ paths:
                     Optional. `true` mints the account number from the
                     partner's company account-number range; `false` or
                     omitted uses the normal BaaS account sequence.
-            example: { first_name: Micheal, last_name: Fadiya, account_name: "Micheal Fadiya Fabrics", email: "fadiaymicheal@example.com", phone: "07063799801", address: "12 Marina, Lagos", custom: false }
+            example: { first_name: Jane, last_name: Doe, account_name: "Jane Doe Fabrics", email: "jane.doe@example.com", phone: "08012345678", address: "1 Example Street, Lagos", custom: false }
       responses:
         "200":
           description: OK
@@ -836,7 +836,7 @@ paths:
               required: [account_name]
               properties:
                 account_name: { type: string, maxLength: 100 }
-            example: { account_name: "Fadiya Fabrics Ltd" }
+            example: { account_name: "Jane Doe Fabrics Ltd" }
       responses:
         "200": { description: Updated }
         "404": { description: "`ACCOUNT_NOT_FOUND`" }
@@ -921,7 +921,7 @@ paths:
               properties:
                 accountNumber: { type: string }
                 bankCode: { type: string, nullable: true, description: "Not yet supported for external banks; returns `422 EXTERNAL_LOOKUP_NOT_SUPPORTED` if set." }
-            example: { accountNumber: "2209123160", bankCode: "000015" }
+            example: { accountNumber: "9971234567", bankCode: "000015" }
       responses:
         "200":
           description: OK
@@ -1003,10 +1003,10 @@ paths:
             examples:
               recommended:
                 summary: Recommended (name-enquiry reference)
-                value: { sourceAccountNo: "9973956514", recipient_code: "enq_123", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL" }
+                value: { sourceAccountNo: "9971234567", recipient_code: "enq_123", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL" }
               legacy:
                 summary: Legacy (deprecated until 2027-01-10)
-                value: { sourceAccountNo: "9973956514", beneficiaryAccountNo: "2209123160", beneficiaryBankCode: "000015", beneficiaryName: "Muritala Toheeb Opeyemi", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL", recipient_code: "" }
+                value: { sourceAccountNo: "9971234567", beneficiaryAccountNo: "0123456789", beneficiaryBankCode: "000015", beneficiaryName: "John Smith", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL", recipient_code: "" }
       responses:
         "200":
           description: OK
@@ -1812,7 +1812,7 @@ paths:
               type: object
               properties:
                 ip_whitelist: { type: array, items: { type: string }, nullable: true }
-                webhook_retry: { type: integer, minimum: 0, maximum: 10, nullable: true, description: "Number of retry attempts on webhook delivery failure. 0 = single attempt, no retry." }
+                webhook_retry: { type: integer, minimum: 0, maximum: 10, nullable: true, description: "Number of extra attempts when a webhook delivery times out or cannot connect. 0 = single attempt, no retry. With retries on, the same event can arrive more than once, so your handler must ignore repeats." }
                 rate_limit: { type: integer, minimum: 1, nullable: true }
       responses:
         "200": { description: Updated }
