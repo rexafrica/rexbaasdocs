@@ -78,16 +78,38 @@ Authorization: Bearer sk_live_...
 ```
 
 Onboarding, the wallet endpoints, webhooks, and partner settings still only
-accept the login JWT. A key sent to those routes is rejected. The key is
-scoped to the environment it was issued for.
+accept the login JWT. A key sent to those routes is rejected.
+
+A key only works in the environment it was issued for. An `sk_sandbox_...` key
+never moves real money, even after you switch your account to live.
+
+### Keep your keys safe
+
+<Warning>
+  An `sk_live_...` key can move real money and doesn't expire. Keep it in a
+  secrets manager on your server. Never put it in a mobile app, browser code,
+  or a repository.
+</Warning>
+
+- **Replace a key** by issuing a new one for the same environment. The old key
+  stops working immediately, so have your deployment ready to switch.
+- **If a live key may have leaked**, issue a new one straight away, then check
+  your [recent transactions](/api-reference/virtual-accounts/list-transactions).
+  If you can't log in, email [support](mailto:baas-support@rexmfbank.com) and
+  ask for the key to be disabled.
+- **Check for unexpected use** with
+  [List Your API Keys](/api-reference/authentication/list-your-api-keys), which
+  shows when each key was last used.
+- **Don't rely on `ip_whitelist`** to protect a key. It isn't enforced yet.
 
 ## Sandbox vs. live tokens
 
 Your account has one `environment` setting (`sandbox` or `live`), switched
 with [Switch Environment](/api-reference/onboarding/switch-environment). A
-token is valid regardless of environment — it's the account-level
+login token is valid regardless of environment — it's the account-level
 `environment` field that decides which ledger your service calls hit, not
-the token itself. See [Sandbox vs. Live](/guides/sandbox-vs-live) for the
+the token itself. API keys are different: each one is fixed to its own
+environment. See [Sandbox vs. Live](/guides/sandbox-vs-live) for the
 full picture.
 
 ## Two-factor authentication
