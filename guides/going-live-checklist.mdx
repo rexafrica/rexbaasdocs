@@ -76,5 +76,5 @@ then, everything works in `sandbox` — see [Sandbox vs. Live](/guides/sandbox-v
   [Verifying Signatures](/webhooks/signature-verification).
 - Send your webhook handler the same event twice and confirm the customer is
   credited only once.
-- Read the token-lifetime note in [Authentication](/authentication) and
-  decide how your backend will handle re-authentication.
+- Use an [API key](/authentication#api-keys) for your backend, stored in a
+  secrets manager. Don't store your login password on a server.

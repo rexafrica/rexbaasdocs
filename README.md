@@ -78,10 +78,10 @@ Two things this documentation surfaces that are worth resolving in
    payment, service subscriptions). Onboarding, wallet, webhooks, and
    partner settings still use `baas.partner.auth` and reject that key.
    Documented in `authentication.mdx`.
-2. **No refresh token, and a 2-hour session (`JWT_TTL`).** Service calls
-   can use an API key instead. Onboarding, wallet, webhooks, and partner
-   settings still need a login JWT, so an unattended integration against
-   those routes has to store the partner password and re-login. Documented
+2. **No refresh token, and a 2-hour session (`JWT_TTL`).** Service calls,
+   including Master balance, can use an API key instead. Onboarding, webhooks,
+   and partner settings need a login JWT and are meant for a person, not an
+   unattended job. Never advise partners to store their password. Documented
    in `authentication.mdx`.
 
 Everything else checked out as accurate and fully implemented while
