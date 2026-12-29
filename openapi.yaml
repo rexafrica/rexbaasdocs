@@ -335,6 +335,10 @@ paths:
         Exchanges your partner email/password for a bearer token. See
         **[Authentication](/authentication)** for the full picture — in
         particular, how long this token lasts and what to do when it expires.
+
+        If two-factor authentication is on, the response has
+        `two_fa_required: true` and no token. A 6-digit code is emailed to you.
+        Send it to **Confirm a two-factor login** to get the token.
       security: []
       requestBody:
         required: true
@@ -348,6 +352,58 @@ paths:
                 password: { type: string }
       responses:
         "200":
+          description: Login successful, or a two-factor code is required
+          content:
+            application/json:
+              examples:
+                success:
+                  summary: Two-factor authentication off
+                  value:
+                    status: success
+                    message: "Login successful."
+                    data:
+                      token: "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
+                      token_type: Bearer
+                      expires_in: 7200
+                      environment: sandbox
+                two_factor:
+                  summary: Two-factor authentication on
+                  value:
+                    status: success
+                    message: "Verification code sent to your email."
+                    data:
+                      two_fa_required: true
+                      environment: sandbox
+        "401":
+          description: Invalid credentials
+        "403":
+          description: Account registered but email not yet verified
+          content:
+            application/json:
+              example: { status: error, message: "Account is not verified.", error_code: ACCOUNT_NOT_VERIFIED }
+
+  /client/onboarding/login/2fa/confirm:
+    post:
+      tags: [Authentication]
+      summary: Confirm a two-factor login
+      description: |
+        Exchanges the 6-digit code emailed by **Log in** for a bearer token.
+        Only needed when two-factor authentication is on. The code expires
+        after 10 minutes and locks after 5 wrong guesses by default. Log in
+        again to get a new one.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp]
+              properties:
+                email: { type: string, format: email }
+                otp: { type: string, pattern: "^[0-9]{6}$", example: "482913" }
+      responses:
+        "200":
           description: Login successful
           content:
             application/json:
@@ -359,13 +415,7 @@ paths:
                   token_type: Bearer
                   expires_in: 7200
                   environment: sandbox
-        "401":
-          description: Invalid credentials
-        "403":
-          description: Account registered but email not yet verified
-          content:
-            application/json:
-              example: { status: error, message: "Account is not verified.", error_code: ACCOUNT_NOT_VERIFIED }
+        "422": { description: Invalid or expired code }
 
   /client/onboarding/forgot-password:
     post:
@@ -1816,6 +1866,10 @@ paths:
     post:
       tags: [Partner Settings]
       summary: Enable or disable two-factor authentication
+      description: |
+        Applies to the whole partner account, including every team member.
+        When it's on, each login needs a 6-digit code sent by email. See
+        **[Two-factor authentication](/authentication#two-factor-authentication)**.
       requestBody:
         required: true
         content:

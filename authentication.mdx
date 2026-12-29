@@ -122,7 +122,28 @@ full picture.
 
 ## Two-factor authentication
 
-You can require a second factor on login via
+Two-factor authentication (2FA) is off by default. We recommend turning it on
+before you go live, with
 [Toggle Two-Factor Authentication](/api-reference/partner-settings/enable-or-disable-two-factor-authentication).
-This reference doesn't yet cover the 2FA challenge flow in detail — if
-you've enabled it, reach out to support for the exact request shape.
+It applies to everyone who logs in to your partner account.
+
+With 2FA on, logging in takes two steps:
+
+1. Call [Login](/api-reference/authentication/log-in) with your email and
+   password. Instead of a token, you get `two_fa_required: true`, and a 6-digit
+   code is sent to your email.
+2. Send that code to
+   [Confirm a Two-Factor Login](/api-reference/authentication/confirm-a-two-factor-login)
+   to get your token:
+
+```bash
+curl -X POST https://api.rexmfbank.com/v1/client/onboarding/login/2fa/confirm \
+  -H "Content-Type: application/json" \
+  -d '{"email": "ops@acmepayments.com", "otp": "482913"}'
+```
+
+The code expires after 10 minutes. If it expires, or you enter it wrong 5
+times, log in again to get a new one.
+
+2FA protects logins only. API keys don't need a code, so
+[keep them safe](#keep-your-keys-safe) as well.
