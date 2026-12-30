@@ -8,6 +8,10 @@ configure a webhook once and Rex will `POST` an event to your URL the
 moment something happens — money received, a transfer completed, a manual
 posting made.
 
+Your webhook URL must be a **public HTTPS** endpoint; `http://` and private,
+loopback or link-local addresses are refused (including on redirects) because
+deliveries carry customer names, account numbers and balances.
+
 ## Set up your webhook
 
 ```bash
@@ -72,11 +76,19 @@ Every delivery carries two headers:
 
 ## Retries
 
-By default, a failed delivery (your endpoint times out, errors, or is
-unreachable) is **not retried** — one attempt only. Set
+By default, a failed delivery (your endpoint is unreachable or takes longer
+than 15 seconds) is **not retried** — one attempt only. Any HTTP response,
+including a `4xx` or `5xx`, counts as delivered and is never retried. Set
 `webhook_retry` via
 [Update API Configuration](/api-reference/partner-settings/update-api-configuration)
 to a value from 1–10 to get that many additional attempts.
+
+<Warning>
+  With retries on, you can receive the same event more than once. If your
+  server credits a customer but responds too late, Rex sends the event again.
+  Make your handler ignore repeats before you turn retries on — see
+  [Verifying Signatures](/webhooks/signature-verification#verify-it).
+</Warning>
 
 <Note>
   There's currently no delivery log or "resend" endpoint in this API. If

@@ -6,11 +6,17 @@ description: How test and production environments differ on the Rex BaaS API
 Your account has a single `environment` field — `sandbox` or `live` — set
 with [Switch Environment](/api-reference/onboarding/switch-environment) and
 readable from your [Login](/api-reference/authentication/log-in) response.
-Every service call (creating accounts, transfers, transactions) operates
-against whichever environment your account currently holds — there's no
-separate sandbox/live API base URL to switch between for these calls, and
-no separate credential per environment (see the token-lifetime caveat in
-[Authentication](/authentication)).
+There's no separate sandbox/live API base URL. Which environment a service
+call (creating accounts, transfers, transactions) uses depends on how you
+authenticate:
+
+- **API key** — always the environment the key was issued for:
+  `sk_sandbox_...` or `sk_live_...`.
+- **Login token** — whichever environment your account is currently set to.
+  Switching the account to `live` makes the same token move real money.
+
+Use API keys for automated jobs, so switching your account can't turn test
+traffic into real transfers. See [API keys](/authentication#api-keys).
 
 ## What's different in sandbox
 

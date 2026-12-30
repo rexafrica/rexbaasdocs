@@ -335,6 +335,10 @@ paths:
         Exchanges your partner email/password for a bearer token. See
         **[Authentication](/authentication)** for the full picture — in
         particular, how long this token lasts and what to do when it expires.
+
+        If two-factor authentication is on, the response has
+        `two_fa_required: true` and no token. A 6-digit code is emailed to you.
+        Send it to **Confirm a two-factor login** to get the token.
       security: []
       requestBody:
         required: true
@@ -348,6 +352,58 @@ paths:
                 password: { type: string }
       responses:
         "200":
+          description: Login successful, or a two-factor code is required
+          content:
+            application/json:
+              examples:
+                success:
+                  summary: Two-factor authentication off
+                  value:
+                    status: success
+                    message: "Login successful."
+                    data:
+                      token: "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
+                      token_type: Bearer
+                      expires_in: 7200
+                      environment: sandbox
+                two_factor:
+                  summary: Two-factor authentication on
+                  value:
+                    status: success
+                    message: "Verification code sent to your email."
+                    data:
+                      two_fa_required: true
+                      environment: sandbox
+        "401":
+          description: Invalid credentials
+        "403":
+          description: Account registered but email not yet verified
+          content:
+            application/json:
+              example: { status: error, message: "Account is not verified.", error_code: ACCOUNT_NOT_VERIFIED }
+
+  /client/onboarding/login/2fa/confirm:
+    post:
+      tags: [Authentication]
+      summary: Confirm a two-factor login
+      description: |
+        Exchanges the 6-digit code emailed by **Log in** for a bearer token.
+        Only needed when two-factor authentication is on. The code expires
+        after 10 minutes and locks after 5 wrong guesses by default. Log in
+        again to get a new one.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp]
+              properties:
+                email: { type: string, format: email }
+                otp: { type: string, pattern: "^[0-9]{6}$", example: "482913" }
+      responses:
+        "200":
           description: Login successful
           content:
             application/json:
@@ -359,13 +415,7 @@ paths:
                   token_type: Bearer
                   expires_in: 7200
                   environment: sandbox
-        "401":
-          description: Invalid credentials
-        "403":
-          description: Account registered but email not yet verified
-          content:
-            application/json:
-              example: { status: error, message: "Account is not verified.", error_code: ACCOUNT_NOT_VERIFIED }
+        "422": { description: Invalid or expired code }
 
   /client/onboarding/forgot-password:
     post:
@@ -429,38 +479,15 @@ paths:
               example: { status: success, message: Success, data: { countries: ["Nigeria", "Ghana", "Kenya"] } }
 
   /client/onboarding/apikeys:
-    post:
-      tags: [Authentication]
-      summary: Issue an API key
-      description: |
-        > 🚧 **Not yet used for authentication.** See the callout in
-        > **[Authentication](/authentication)** — every endpoint currently
-        > authenticates with the bearer token from **Login**, not this key.
-        > This endpoint and its key are reserved for a forthcoming
-        > API-key auth mode; don't build against it as a credential yet.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [environment]
-              properties: { environment: { type: string, enum: [sandbox, live] } }
-      responses:
-        "200":
-          description: |
-            The plaintext secret is returned **once**, here, and never
-            again — store it immediately.
-          content:
-            application/json:
-              example:
-                status: success
-                message: "API key issued. Store the secret key now — it will not be shown again."
-                data: { environment: sandbox, public_key: "pk_sandbox_...", secret_key: "sk_sandbox_...", created_at: "2026-01-01T00:00:00Z" }
     get:
       tags: [Authentication]
       summary: List your API keys
-      description: Secrets are masked on every response except the moment of issuance above.
+      description: |
+        Lists your current keys with their secrets masked. Check
+        `last_used_at` to spot unexpected use.
+
+        API keys are issued and re-issued in the Partner Dashboard, not via the
+        API.
       parameters:
         - name: environment
           in: query
@@ -470,7 +497,7 @@ paths:
           description: OK
           content:
             application/json:
-              example: { status: success, message: Success, data: { keys: [{ environment: sandbox, public_key: "pk_sandbox_...", secret_key: "sk_***masked***" }] } }
+              example: { status: success, message: Success, data: { keys: [{ environment: sandbox, public_key: "pk_sandbox_...", secret_key: "sk_***masked***", status: active, created_at: "2026-01-01T00:00:00Z", disabled_at: null, last_used_at: "2026-01-02T09:30:00Z" }] } }
 
   /client/onboarding/business-info:
     post:
@@ -480,6 +507,10 @@ paths:
         Part of the one-time KYB flow. Fields lock once your application is
         **submitted** — see **Submit Application** — after which this
         returns `409 PROFILE_LOCKED`.
+
+        Upload your business logo as a file using
+        **[Upload a Document](/api-reference/partner-settings/upload-a-document-or-brand-asset)**
+        with `document_type: logo`; external logo URLs are not accepted.
       requestBody:
         content:
           application/json:
@@ -492,7 +523,6 @@ paths:
                 category: { type: string, nullable: true }
                 business_description: { type: string, nullable: true, maxLength: 2000 }
                 brand_colour: { type: string, nullable: true }
-                logo_url: { type: string, nullable: true }
                 business_type:
                   type: string
                   nullable: true
@@ -546,7 +576,7 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [first_name, last_name, email, phone, dob, gender, designation, bvn, id_type]
+              required: [first_name, last_name, email, phone, dob, gender, designation, bvn, id_type, id_file]
               properties:
                 first_name: { type: string, maxLength: 100 }
                 last_name: { type: string, maxLength: 100 }
@@ -557,8 +587,7 @@ paths:
                 designation: { type: string, example: "Director" }
                 bvn: { type: string, pattern: "^[0-9]{11}$" }
                 id_type: { type: string, example: national_id }
-                id_file: { type: string, format: binary, description: "Provide this OR id_file_url, not both." }
-                id_file_url: { type: string, description: "Alternative to id_file — a URL to an already-hosted file." }
+                id_file: { type: string, format: binary, description: "Upload the ID document (jpg, jpeg, png or pdf, max 10 MB). External file URLs are not accepted." }
                 address: { type: string, nullable: true }
       responses:
         "200":
@@ -720,14 +749,13 @@ paths:
       summary: List banks
       description: |
         Returns the list of financial institutions and their NIP bank
-        codes, for use as `beneficiaryBankCode` on **Transfer to another
-        bank**.
+        codes, for use as `bankCode` on **Resolve an account name**.
       responses:
         "200":
           description: OK
           content:
             application/json:
-              example: { status: success, message: Success, data: [{ bank_name: "Rex MFBank", bank_code: "090449" }, { bank_name: "Access Bank", bank_code: "000014" }] }
+              example: { status: success, message: Success, data: [{ name: "Rex MFBank", code: "090449" }, { name: "Access Bank", code: "000014" }] }
 
   /services/virtual-account/create:
     post:
@@ -762,7 +790,7 @@ paths:
                     Optional. `true` mints the account number from the
                     partner's company account-number range; `false` or
                     omitted uses the normal BaaS account sequence.
-            example: { first_name: Micheal, last_name: Fadiya, account_name: "Micheal Fadiya Fabrics", email: "fadiaymicheal@example.com", phone: "07063799801", address: "12 Marina, Lagos", custom: false }
+            example: { first_name: Jane, last_name: Doe, account_name: "Jane Doe Fabrics", email: "jane.doe@example.com", phone: "08012345678", address: "1 Example Street, Lagos", custom: false }
       responses:
         "200":
           description: OK
@@ -836,7 +864,7 @@ paths:
               required: [account_name]
               properties:
                 account_name: { type: string, maxLength: 100 }
-            example: { account_name: "Fadiya Fabrics Ltd" }
+            example: { account_name: "Jane Doe Fabrics Ltd" }
       responses:
         "200": { description: Updated }
         "404": { description: "`ACCOUNT_NOT_FOUND`" }
@@ -909,8 +937,14 @@ paths:
       tags: [Virtual Accounts]
       summary: Resolve an account name
       description: |
-        Resolves a Rex-issued account (virtual account or your own business Master account).
-        Resolving an account at another bank via `bankCode` is not yet supported.
+        Returns the name on an account at Rex or at another bank. For another
+        bank, send its `bankCode` from **List banks**. For a Rex account, leave
+        `bankCode` out.
+
+        The response includes a `reference`. Show the returned name to your
+        user, then send that `reference` as `recipient_code` on **Transfer to
+        another bank**. Run a new enquiry for each transfer so the name you
+        show is current.
       requestBody:
         required: true
         content:
@@ -920,25 +954,33 @@ paths:
               required: [accountNumber]
               properties:
                 accountNumber: { type: string }
-                bankCode: { type: string, nullable: true, description: "Not yet supported for external banks; returns `422 EXTERNAL_LOOKUP_NOT_SUPPORTED` if set." }
-            example: { accountNumber: "2209123160", bankCode: "000015" }
+                bankCode: { type: string, nullable: true, description: "The bank's code from **List banks**. Required for an account at another bank." }
+            example: { accountNumber: "0123456789", bankCode: "000014" }
       responses:
         "200":
           description: OK
           content:
             application/json:
-              example: { status: success, message: Success, data: { account_number: "9971234567", account_name: "REX/Jane Doe", bank_name: "Rex MFBank", reference: "enq_123" } }
+              example: { status: success, message: Success, data: { account_number: "0123456789", account_name: "John Smith", bank_name: "Access Bank", bank_code: "000014", reference: "baas-0123456789-A1B2C3" } }
+        "400": { description: "`EXTERNAL_LOOKUP_FAILED` — the other bank could not resolve the account" }
         "404": { description: "`ACCOUNT_NOT_FOUND`" }
-        "422": { description: "`EXTERNAL_LOOKUP_NOT_SUPPORTED`" }
+        "422": { description: "`INVALID_BANK_CODE` or `BANK_UNAVAILABLE`" }
 
   /services/virtual-account/internal-transfer:
     post:
       tags: [Virtual Accounts]
       summary: Transfer between Rex-issued accounts
       description: |
-        Moves money between any two Rex-issued accounts — including across
-        partners. If the beneficiary belongs to a different partner, that
-        partner's webhook fires an `internal-transfer` event too.
+        Moves money from one of your own accounts to any Rex-issued account,
+        including one that belongs to another partner. `sourceAccountNo` must
+        be one of your virtual accounts or your Master account; an account
+        that isn't yours returns `404 SOURCE_ACCOUNT_NOT_FOUND`. If the
+        beneficiary belongs to a different partner, that partner's webhook fires an
+        `internal-transfer` event too.
+
+        Rex sets the transfer fee and takes it from your Master account. The
+        response shows it as `fee`.
+
         `reference` must be unique per transaction — reusing one returns
         `409 DUPLICATE_REFERENCE`, safe to retry with the same reference on
         a network timeout.
@@ -956,8 +998,8 @@ paths:
                 narration: { type: string, maxLength: 100 }
                 reference: { type: string, maxLength: 191, description: "Your own idempotency key for this transfer. Use the format `Ref-<timestamp>-<8 random characters>` (e.g. `Ref-1758751200-9KQ2TVX4`)." }
                 geolocation: { type: string, nullable: true }
-                charge: { type: number, nullable: true }
-                stampDuty: { type: number, nullable: true }
+                charge: { type: number, nullable: true, description: "Accepted but not used. Rex sets the fees." }
+                stampDuty: { type: number, nullable: true, description: "Accepted but not used. Rex sets the fees." }
                 channel: { type: string, nullable: true }
       responses:
         "200":
@@ -977,9 +1019,20 @@ paths:
       description: |
         Sends funds out to an account at another financial institution over the NIP switch.
 
-        **Deprecation:** `beneficiaryName`, `beneficiaryAccountNo`, and `beneficiaryBankCode` are deprecated and will become unsupported on **10 January 2027**.
-        Call **POST /services/virtual-account/name-enquiry** first and pass the returned `data.reference` as `recipient_code`.
-        Until the cutoff, legacy beneficiary fields still work.
+        1. Call **Resolve an account name** with the beneficiary's account number and `bankCode`.
+        2. Show the returned `account_name` to your user and get their confirmation.
+        3. Send the returned `data.reference` here as `recipient_code`. The transfer goes to
+           the account number, name and bank from that enquiry.
+
+        A code only works for the partner that made the enquiry.
+
+        **Deprecation:** `beneficiaryName`, `beneficiaryAccountNo`, and `beneficiaryBankCode` are deprecated.
+        `recipient_code` will be required for interbank transfers; advance notice will be given (see the deprecation notice for the confirmed date).
+        Until then, the old fields still work, but new integrations should use `recipient_code`. Once required, transfers without `recipient_code` will be refused with `422 RECIPIENT_CODE_REQUIRED`.
+
+        A `transactionStatus` of `processing` means the outcome isn't known yet. Don't send the
+        transfer again with a new reference. Wait for the webhook, or check
+        **Get transaction status by reference**.
       requestBody:
         required: true
         content:
@@ -989,7 +1042,7 @@ paths:
               required: [sourceAccountNo, amount, narration, reference]
               properties:
                 sourceAccountNo: { type: string }
-                recipient_code: { type: string, description: "Preferred. The `data.reference` returned by name-enquiry. Required after 10 January 2027." }
+                recipient_code: { type: string, description: "The `data.reference` returned by **Resolve an account name**. Will be required (advance notice will be given; see the deprecation notice)." }
                 beneficiaryAccountNo: { type: string, deprecated: true, description: "Deprecated. Use `recipient_code`." }
                 beneficiaryBankCode: { type: string, maxLength: 10, deprecated: true, description: "Deprecated. Use `recipient_code`." }
                 beneficiaryName: { type: string, maxLength: 100, deprecated: true, description: "Deprecated. Use `recipient_code`." }
@@ -997,25 +1050,26 @@ paths:
                 narration: { type: string, maxLength: 100 }
                 reference: { type: string, maxLength: 191, description: "Use the format `Ref-<timestamp>-<8 random characters>` (e.g. `Ref-1758751300-M7RN4C2Z`)." }
                 geolocation: { type: string, nullable: true }
-                charge: { type: number, nullable: true }
-                stampDuty: { type: number, nullable: true }
+                charge: { type: number, nullable: true, description: "Accepted but not used. Rex sets the fees." }
+                stampDuty: { type: number, nullable: true, description: "Accepted but not used. Rex sets the fees." }
                 channel: { type: string, nullable: true }
             examples:
               recommended:
                 summary: Recommended (name-enquiry reference)
-                value: { sourceAccountNo: "9973956514", recipient_code: "enq_123", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL" }
+                value: { sourceAccountNo: "9971234567", recipient_code: "baas-0123456789-A1B2C3", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL" }
               legacy:
-                summary: Legacy (deprecated until 2027-01-10)
-                value: { sourceAccountNo: "9973956514", beneficiaryAccountNo: "2209123160", beneficiaryBankCode: "000015", beneficiaryName: "Muritala Toheeb Opeyemi", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL", recipient_code: "" }
+                summary: Legacy (deprecated; will be refused once recipient_code is required)
+                value: { sourceAccountNo: "9971234567", beneficiaryAccountNo: "0123456789", beneficiaryBankCode: "000014", beneficiaryName: "John Smith", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL" }
       responses:
         "200":
           description: OK
           content:
             application/json:
-              example: { status: success, message: "Interbank transfer SUCCESSFUL.", data: { reference: "Ref-1758751300-M7RN4C2Z", transactionStatus: SUCCESSFUL } }
+              example: { status: success, message: "Interbank transfer processing.", data: { txnRef: "Ref-1758751300-M7RN4C2Z", transactionStatus: processing } }
         "400": { description: "`INSUFFICIENT_BALANCE`, or `TRANSFER_FAILED` with the provider's own reason" }
         "404": { description: "`SOURCE_ACCOUNT_NOT_FOUND`" }
         "409": { description: "`DUPLICATE_REFERENCE` or `FBO_NOT_PROVISIONED`" }
+        "422": { description: "`RECIPIENT_CODE_REQUIRED`, `RECIPIENT_CODE_NOT_FOUND` (unknown, or from another partner), `RECIPIENT_CODE_MISMATCH` (the bank code you sent differs from the enquiry), `BANK_UNAVAILABLE`, `INVALID_REFERENCE_FORMAT`, or `TRANSFERS_DISABLED`" }
 
   /services/virtual-account/transactions:
     get:
@@ -1702,7 +1756,9 @@ paths:
       summary: Configure your webhook
       description: |
         Sets (or rotates) the URL and signing secret Rex sends event
-        notifications to. See **[Webhooks Overview](/webhooks/overview)**
+        notifications to. The webhook URL must use **HTTPS** and point to a
+        public host (private, loopback and link-local addresses are refused,
+        including on redirects). See **[Webhooks Overview](/webhooks/overview)**
         and **[Verifying Signatures](/webhooks/signature-verification)**
         before going live with this.
       requestBody:
@@ -1713,9 +1769,10 @@ paths:
               type: object
               required: [url]
               properties:
-                url: { type: string, format: uri, maxLength: 191 }
+                url: { type: string, format: uri, maxLength: 191, description: "Public HTTPS URL (http:// and private/loopback/link-local addresses are refused)." }
                 regenerate_secret: { type: boolean, default: false, description: Rotates the signing secret — do this if it may have leaked. }
       responses:
+        "422": { description: "`WEBHOOK_URL_INVALID` — URL must be a public HTTPS address" }
         "200":
           description: |
             `secret` is the plaintext signing secret and is returned **only
@@ -1788,6 +1845,10 @@ paths:
     post:
       tags: [Partner Settings]
       summary: Enable or disable two-factor authentication
+      description: |
+        Applies to the whole partner account, including every team member.
+        When it's on, each login needs a 6-digit code sent by email. See
+        **[Two-factor authentication](/authentication#two-factor-authentication)**.
       requestBody:
         required: true
         content:
@@ -1805,14 +1866,17 @@ paths:
         described in [Rate Limits](/rate-limits) is what's actually
         enforced today** — treat any value you set here as forward-looking
         configuration, not a live override, until this is wired up.
+
+        `ip_whitelist` is also stored but **not enforced yet**. Requests from
+        any IP address are accepted, so don't rely on it to protect a key.
       requestBody:
         content:
           application/json:
             schema:
               type: object
               properties:
-                ip_whitelist: { type: array, items: { type: string }, nullable: true }
-                webhook_retry: { type: integer, minimum: 0, maximum: 10, nullable: true, description: "Number of retry attempts on webhook delivery failure. 0 = single attempt, no retry." }
+                ip_whitelist: { type: array, items: { type: string }, nullable: true, description: "Stored but not enforced yet." }
+                webhook_retry: { type: integer, minimum: 0, maximum: 10, nullable: true, description: "Number of extra attempts when a webhook delivery times out or cannot connect. 0 = single attempt, no retry. With retries on, the same event can arrive more than once, so your handler must ignore repeats." }
                 rate_limit: { type: integer, minimum: 1, nullable: true }
       responses:
         "200": { description: Updated }
@@ -1830,7 +1894,7 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
               required: [first_name, last_name, email, phone]
@@ -1844,7 +1908,7 @@ paths:
                 designation: { type: string, nullable: true }
                 bvn: { type: string, nullable: true }
                 id_type: { type: string, nullable: true }
-                id_file_url: { type: string, nullable: true }
+                id_file_url: { type: string, format: binary, nullable: true, description: "Upload an ID file (jpg, jpeg, png or pdf, max 10 MB); external URLs are not accepted." }
                 address: { type: string, nullable: true }
       responses:
         "200": { description: Added }
@@ -1861,7 +1925,7 @@ paths:
           schema: { type: string }
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
               properties:
@@ -1873,7 +1937,7 @@ paths:
                 gender: { type: string, nullable: true }
                 designation: { type: string, nullable: true }
                 id_type: { type: string, nullable: true }
-                id_file_url: { type: string, nullable: true }
+                id_file_url: { type: string, format: binary, nullable: true, description: "Upload an ID file (jpg, jpeg, png or pdf, max 10 MB); external URLs are not accepted." }
                 address: { type: string, nullable: true }
       responses:
         "200": { description: Updated }

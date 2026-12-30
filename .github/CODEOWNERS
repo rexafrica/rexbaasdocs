@@ -1,0 +1,5 @@
+# Partner-facing API contract and authentication docs require review by
+# the BaaS docs maintainers before merging to main.
+/openapi.yaml @logiccamp @ITSkillsCenter
+/authentication.mdx @logiccamp @ITSkillsCenter
+* @logiccamp @ITSkillsCenter
