@@ -101,6 +101,11 @@ function isValidBaasSignature(string $rawBody, ?string $signatureHeader, string 
 
     $expected = 'sha256=' . hash_hmac('sha256', $rawBody, $secret);
 
+    // Reject a missing or wrong-length header before comparing.
+    if (strlen($signatureHeader) !== strlen($expected)) {
+        return false;
+    }
+
     return hash_equals($expected, $signatureHeader);
 }
 

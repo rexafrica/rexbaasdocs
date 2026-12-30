@@ -8,6 +8,6 @@
     "broken-links": "mintlify broken-links"
   },
   "devDependencies": {
-    "mintlify": "latest"
+    "mintlify": "4.3.207"
   }
 }

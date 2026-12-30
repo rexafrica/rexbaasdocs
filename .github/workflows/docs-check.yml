@@ -1,0 +1,27 @@
+name: Docs checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the documented API host has not changed
+        run: python3 .github/scripts/check-api-host.py
+      - name: Check npm lockfile is consistent and pinned
+        run: |
+          node -e '
+            const pkg = require("./package.json");
+            if (pkg.devDependencies.mintlify === "latest") {
+              console.error("Pin mintlify to an exact version");
+              process.exit(1);
+            }
+          '
+          npm ci --ignore-scripts
