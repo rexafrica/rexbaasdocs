@@ -1002,9 +1002,16 @@ paths:
       tags: [Virtual Accounts]
       summary: Transfer between Rex-issued accounts
       description: |
-        Moves money between any two Rex-issued accounts — including across
-        partners. If the beneficiary belongs to a different partner, that
-        partner's webhook fires an `internal-transfer` event too.
+        Moves money from one of your own accounts to any Rex-issued account,
+        including one that belongs to another partner. `sourceAccountNo` must
+        be one of your virtual accounts or your Master account; an account
+        that isn't yours returns `404 SOURCE_ACCOUNT_NOT_FOUND`. If the
+        beneficiary belongs to a different partner, that partner's webhook fires an
+        `internal-transfer` event too.
+
+        Rex sets the transfer fee and takes it from your Master account. The
+        response shows it as `fee`.
+
         `reference` must be unique per transaction — reusing one returns
         `409 DUPLICATE_REFERENCE`, safe to retry with the same reference on
         a network timeout.
@@ -1022,8 +1029,8 @@ paths:
                 narration: { type: string, maxLength: 100 }
                 reference: { type: string, maxLength: 191, description: "Your own idempotency key for this transfer. Use the format `Ref-<timestamp>-<8 random characters>` (e.g. `Ref-1758751200-9KQ2TVX4`)." }
                 geolocation: { type: string, nullable: true }
-                charge: { type: number, nullable: true }
-                stampDuty: { type: number, nullable: true }
+                charge: { type: number, nullable: true, description: "Accepted but not used. Rex sets the fees." }
+                stampDuty: { type: number, nullable: true, description: "Accepted but not used. Rex sets the fees." }
                 channel: { type: string, nullable: true }
       responses:
         "200":
@@ -1074,8 +1081,8 @@ paths:
                 narration: { type: string, maxLength: 100 }
                 reference: { type: string, maxLength: 191, description: "Use the format `Ref-<timestamp>-<8 random characters>` (e.g. `Ref-1758751300-M7RN4C2Z`)." }
                 geolocation: { type: string, nullable: true }
-                charge: { type: number, nullable: true }
-                stampDuty: { type: number, nullable: true }
+                charge: { type: number, nullable: true, description: "Accepted but not used. Rex sets the fees." }
+                stampDuty: { type: number, nullable: true, description: "Accepted but not used. Rex sets the fees." }
                 channel: { type: string, nullable: true }
             examples:
               recommended:
