@@ -8,6 +8,10 @@ configure a webhook once and Rex will `POST` an event to your URL the
 moment something happens — money received, a transfer completed, a manual
 posting made.
 
+Your webhook URL must be a **public HTTPS** endpoint; `http://` and private,
+loopback or link-local addresses are refused (including on redirects) because
+deliveries carry customer names, account numbers and balances.
+
 ## Set up your webhook
 
 ```bash

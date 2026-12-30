@@ -507,6 +507,10 @@ paths:
         Part of the one-time KYB flow. Fields lock once your application is
         **submitted** — see **Submit Application** — after which this
         returns `409 PROFILE_LOCKED`.
+
+        Upload your business logo as a file using
+        **[Upload a Document](/api-reference/partner-settings/upload-a-document-or-brand-asset)**
+        with `document_type: logo`; external logo URLs are not accepted.
       requestBody:
         content:
           application/json:
@@ -519,7 +523,6 @@ paths:
                 category: { type: string, nullable: true }
                 business_description: { type: string, nullable: true, maxLength: 2000 }
                 brand_colour: { type: string, nullable: true }
-                logo_url: { type: string, nullable: true }
                 business_type:
                   type: string
                   nullable: true
@@ -573,7 +576,7 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [first_name, last_name, email, phone, dob, gender, designation, bvn, id_type]
+              required: [first_name, last_name, email, phone, dob, gender, designation, bvn, id_type, id_file]
               properties:
                 first_name: { type: string, maxLength: 100 }
                 last_name: { type: string, maxLength: 100 }
@@ -584,8 +587,7 @@ paths:
                 designation: { type: string, example: "Director" }
                 bvn: { type: string, pattern: "^[0-9]{11}$" }
                 id_type: { type: string, example: national_id }
-                id_file: { type: string, format: binary, description: "Provide this OR id_file_url, not both." }
-                id_file_url: { type: string, description: "Alternative to id_file — a URL to an already-hosted file." }
+                id_file: { type: string, format: binary, description: "Upload the ID document (jpg, jpeg, png or pdf, max 10 MB). External file URLs are not accepted." }
                 address: { type: string, nullable: true }
       responses:
         "200":
@@ -1754,7 +1756,9 @@ paths:
       summary: Configure your webhook
       description: |
         Sets (or rotates) the URL and signing secret Rex sends event
-        notifications to. See **[Webhooks Overview](/webhooks/overview)**
+        notifications to. The webhook URL must use **HTTPS** and point to a
+        public host (private, loopback and link-local addresses are refused,
+        including on redirects). See **[Webhooks Overview](/webhooks/overview)**
         and **[Verifying Signatures](/webhooks/signature-verification)**
         before going live with this.
       requestBody:
@@ -1765,9 +1769,10 @@ paths:
               type: object
               required: [url]
               properties:
-                url: { type: string, format: uri, maxLength: 191 }
+                url: { type: string, format: uri, maxLength: 191, description: "Public HTTPS URL (http:// and private/loopback/link-local addresses are refused)." }
                 regenerate_secret: { type: boolean, default: false, description: Rotates the signing secret — do this if it may have leaked. }
       responses:
+        "422": { description: "`WEBHOOK_URL_INVALID` — URL must be a public HTTPS address" }
         "200":
           description: |
             `secret` is the plaintext signing secret and is returned **only
@@ -1889,7 +1894,7 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
               required: [first_name, last_name, email, phone]
@@ -1903,7 +1908,7 @@ paths:
                 designation: { type: string, nullable: true }
                 bvn: { type: string, nullable: true }
                 id_type: { type: string, nullable: true }
-                id_file_url: { type: string, nullable: true }
+                id_file_url: { type: string, format: binary, nullable: true, description: "Upload an ID file (jpg, jpeg, png or pdf, max 10 MB); external URLs are not accepted." }
                 address: { type: string, nullable: true }
       responses:
         "200": { description: Added }
@@ -1920,7 +1925,7 @@ paths:
           schema: { type: string }
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
               properties:
@@ -1932,7 +1937,7 @@ paths:
                 gender: { type: string, nullable: true }
                 designation: { type: string, nullable: true }
                 id_type: { type: string, nullable: true }
-                id_file_url: { type: string, nullable: true }
+                id_file_url: { type: string, format: binary, nullable: true, description: "Upload an ID file (jpg, jpeg, png or pdf, max 10 MB); external URLs are not accepted." }
                 address: { type: string, nullable: true }
       responses:
         "200": { description: Updated }
