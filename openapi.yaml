@@ -479,39 +479,6 @@ paths:
               example: { status: success, message: Success, data: { countries: ["Nigeria", "Ghana", "Kenya"] } }
 
   /client/onboarding/apikeys:
-    post:
-      tags: [Authentication]
-      summary: Issue an API key
-      description: |
-        Issues a secret key for service endpoints, including transfers and
-        bill purchases. A live key can move real money, so store it like a
-        password. See **[API keys](/authentication#api-keys)**.
-
-        **Issuing a key immediately cancels your current key for the same
-        environment.** Requests using the old key then fail with `401`. Use
-        this endpoint to replace a key that may have leaked.
-
-        Requires the login token. An API key can't be used to issue another.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [environment]
-              properties: { environment: { type: string, enum: [sandbox, live] } }
-      responses:
-        "200":
-          description: |
-            The plaintext secret is returned **once**, here, and never
-            again — store it immediately.
-          content:
-            application/json:
-              example:
-                status: success
-                message: "API key issued. Store the secret key now — it will not be shown again."
-                data: { environment: sandbox, public_key: "pk_sandbox_...", secret_key: "sk_sandbox_..." }
-        "403": { description: "Live keys only: `NOT_ACTIVE` — not yet approved for live, or `FROZEN` — live operations are on hold" }
     get:
       tags: [Authentication]
       summary: List your API keys
@@ -519,8 +486,8 @@ paths:
         Lists your current keys with their secrets masked. Check
         `last_used_at` to spot unexpected use.
 
-        If you filter by `environment=sandbox` and have no sandbox key, this
-        call creates one and returns its secret once. Store it then.
+        API keys are issued and re-issued in the Partner Dashboard, not via the
+        API.
       parameters:
         - name: environment
           in: query

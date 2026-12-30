@@ -57,8 +57,8 @@ That suits a person setting up an account. Automated jobs should use an
 
 <Warning>
   Don't store your login password on a server or script automatic logins.
-  Anyone who gets that password can change your webhook URL, issue API keys,
-  and move money. Automatic login also stops working once you turn on
+  Anyone who gets that password can change your webhook URL, re-issue API keys
+  in the Partner Dashboard, and move money. Automatic login also stops working once you turn on
   two-factor authentication, because each login then needs a code sent by
   email.
 </Warning>
@@ -67,7 +67,8 @@ That suits a person setting up an account. Automated jobs should use an
 |---|---|
 | Virtual accounts, collection accounts, transfers, bills | API key |
 | Check your Master balance or statement from a server | API key, with [Get Master Account](/api-reference/master-account/get-master-account) or [List Master Account Transactions](/api-reference/master-account/list-master-account-transactions) |
-| Set up webhooks, team members, or security settings; issue an API key | Log in yourself. These are occasional changes. |
+| Set up webhooks, team members, or security settings | Log in yourself. These are occasional changes. |
+| Issue or re-issue an API key | Partner Dashboard (see [API keys](#api-keys)) |
 | Complete onboarding | Log in yourself |
 
 If you need one of the login-only endpoints in an automated job, contact
@@ -75,10 +76,10 @@ If you need one of the login-only endpoints in an automated job, contact
 
 ## API keys
 
-[Issue an API Key](/api-reference/authentication/issue-an-api-key) returns an
-`sk_live_...` / `sk_sandbox_...` secret. Service endpoints accept either the
-login JWT or this key — virtual accounts, collection accounts, your Master
-account, [bills payment](/guides/bills-payment), and
+API keys are issued and re-issued in the **Partner Dashboard** (not via the API).
+When you issue a key you get an `sk_live_...` / `sk_sandbox_...` secret. Service
+endpoints accept either the login JWT or this key — virtual accounts, collection
+accounts, your Master account, [bills payment](/guides/bills-payment), and
 [service subscriptions](/guides/service-subscriptions):
 
 ```
@@ -99,10 +100,12 @@ never moves real money, even after you switch your account to live.
   or a repository.
 </Warning>
 
-- **Replace a key** by issuing a new one for the same environment. The old key
-  stops working immediately, so have your deployment ready to switch.
-- **If a live key may have leaked**, issue a new one straight away, then check
-  your [recent transactions](/api-reference/virtual-accounts/list-transactions).
+- **Replace a key** by re-issuing a new one in the Partner Dashboard for the same
+  environment. The old key stops working immediately, so have your deployment
+  ready to switch.
+- **If a live key may have leaked**, re-issue a new one in the Partner Dashboard
+  straight away, then check your
+  [recent transactions](/api-reference/virtual-accounts/list-transactions).
   If you can't log in, email [support](mailto:baas-support@rexmfbank.com) and
   ask for the key to be disabled.
 - **Check for unexpected use** with
