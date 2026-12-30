@@ -1058,8 +1058,8 @@ paths:
         A code only works for the partner that made the enquiry.
 
         **Deprecation:** `beneficiaryName`, `beneficiaryAccountNo`, and `beneficiaryBankCode` are deprecated.
-        From **10 January 2027**, a transfer without `recipient_code` is refused with
-        `422 RECIPIENT_CODE_REQUIRED`. Until then, the old fields still work.
+        `recipient_code` will be required for interbank transfers; advance notice will be given (see the deprecation notice for the confirmed date).
+        Until then, the old fields still work, but new integrations should use `recipient_code`. Once required, transfers without `recipient_code` will be refused with `422 RECIPIENT_CODE_REQUIRED`.
 
         A `transactionStatus` of `processing` means the outcome isn't known yet. Don't send the
         transfer again with a new reference. Wait for the webhook, or check
@@ -1073,7 +1073,7 @@ paths:
               required: [sourceAccountNo, amount, narration, reference]
               properties:
                 sourceAccountNo: { type: string }
-                recipient_code: { type: string, description: "The `data.reference` returned by **Resolve an account name**. Required from 10 January 2027." }
+                recipient_code: { type: string, description: "The `data.reference` returned by **Resolve an account name**. Will be required (advance notice will be given; see the deprecation notice)." }
                 beneficiaryAccountNo: { type: string, deprecated: true, description: "Deprecated. Use `recipient_code`." }
                 beneficiaryBankCode: { type: string, maxLength: 10, deprecated: true, description: "Deprecated. Use `recipient_code`." }
                 beneficiaryName: { type: string, maxLength: 100, deprecated: true, description: "Deprecated. Use `recipient_code`." }
@@ -1089,7 +1089,7 @@ paths:
                 summary: Recommended (name-enquiry reference)
                 value: { sourceAccountNo: "9971234567", recipient_code: "baas-0123456789-A1B2C3", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL" }
               legacy:
-                summary: Legacy (refused from 10 January 2027)
+                summary: Legacy (deprecated; will be refused once recipient_code is required)
                 value: { sourceAccountNo: "9971234567", beneficiaryAccountNo: "0123456789", beneficiaryBankCode: "000014", beneficiaryName: "John Smith", amount: 100.00, narration: "Transfer payment", channel: "WEB", reference: "Ref-1790337700-mB4tV8xL" }
       responses:
         "200":
